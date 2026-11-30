@@ -150,3 +150,23 @@ kept separate from the roadmap above on purpose.
     drift checks, and registered versions are never edited in place
   - every PR states its evidence, sample size, expected effect and what would
     prove it wrong
+* **Simulated, then autonomous trading (personal use)** — a long-term experiment
+  with a small amount (around €500) that can be lost entirely. Execution stays a
+  separate component, so the analysis system itself remains "not a trading bot".
+  Move to the next stage only when the previous one holds up:
+  1. a simulated portfolio per version, run forward only on new data, with
+     position sizing, selling rules, cash limits, realistic order timing, broker
+     fees, currency conversion, spread, slippage and AI/data costs (tax estimated
+     when judging final profit)
+  2. a broker practice account, including behaviour when data or services fail
+  3. real money starting with part of the budget, each trade approved by a human,
+     checking that results match the simulation
+  4. autonomy within limits enforced in deterministic code, not by the LLM:
+     maximum per stock and per day, no borrowing, short selling or options, a
+     total-loss stop, a manual off switch, and no trade on missing or odd data
+
+  The deployment rule is written down before seeing results (for example: one
+  unchanged version beats holding XBI after all costs over at least 12 months,
+  within a set maximum drop from its peak). New versions, including ones from the
+  self-improving loop, never reach real money without human approval and testing.
+  Check broker terms and tax rules before stage 3
