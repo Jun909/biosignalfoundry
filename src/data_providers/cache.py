@@ -1,4 +1,4 @@
-"""Redis response cache shared by providers without a built-in one (OpenFDA, SEC)."""
+"""Redis response cache shared by the data providers (OpenFDA, SEC, Finnhub, Massive)."""
 
 import json
 from collections.abc import Callable

@@ -51,6 +51,9 @@ Sample output (JSON; truncated):
 
 ## `company_news`
 
+Cached in Redis for 1 hour. A month of news for a large cap can run to 250 items, many
+mentioning the company only in passing; small caps may have none.
+
 Sample output (JSON; truncated):
 
 ```json
@@ -323,6 +326,9 @@ Sample output (JSON, truncated):
 
 ## `recommendation_trends`
 
+Cached in Redis for 1 day. Monthly periods. Acquired or delisted tickers keep returning
+old periods, so check how old the latest one is.
+
 Sample output (JSON, truncated):
 
 ```json
@@ -374,6 +380,10 @@ Sample output (JSON, truncated):
 ```
 
 ## `stock_insider_transactions`
+
+Cached in Redis for 6 hours. `transactionCode` `P`/`S` are open-market buys and sells;
+`M` (exercise), `A` (grant), `F` (tax withholding) and others usually outnumber them. Some
+rows repeat exactly. Foreign private issuers have none.
 
 Sample output (JSON, truncated):
 

@@ -7,10 +7,13 @@ import structlog
 from finnhub import Client
 from redis.exceptions import RedisError
 
-from config import REDIS_CACHE_TTL_SECONDS_FINNHUB
+from config import (REDIS_CACHE_TTL_SECONDS_FINNHUB,
+                    REDIS_CACHE_TTL_SECONDS_FINNHUB_INSIDERS,
+                    REDIS_CACHE_TTL_SECONDS_FINNHUB_NEWS)
 from src.core.redis_client import redis_client
 
 from .base import BaseClient
+from .cache import cached_call
 
 logger = structlog.get_logger()
 
@@ -60,13 +63,17 @@ class FinnHubAPIClient(BaseClient):
             ticker (str): Stock ticker symbol, e.g., 'AAPL'
             from_ (str | date): Start date for news retrieval in 'YYYY-MM-DD'
         """
-        return self._call(
-            self.client,
-            self.provider,
-            "company_news",
-            symbol=ticker,
-            _from=from_,
-            to=to,
+        return cached_call(
+            f"finnhub:company_news:{ticker}:{from_}:{to}",
+            REDIS_CACHE_TTL_SECONDS_FINNHUB_NEWS,
+            lambda: self._call(
+                self.client,
+                self.provider,
+                "company_news",
+                symbol=ticker,
+                _from=from_,
+                to=to,
+            ),
         )
 
     def company_peers(self, ticker: str):
@@ -175,8 +182,12 @@ class FinnHubAPIClient(BaseClient):
         return self._call(self.client, self.provider, "quote", symbol=ticker)
 
     def recommendation_trends(self, ticker: str):
-        return self._call(
-            self.client, self.provider, "recommendation_trends", symbol=ticker
+        return cached_call(
+            f"finnhub:recommendation_trends:{ticker}",
+            REDIS_CACHE_TTL_SECONDS_FINNHUB,
+            lambda: self._call(
+                self.client, self.provider, "recommendation_trends", symbol=ticker
+            ),
         )
 
     def stock_insider_sentiment(self, ticker: str, from_: str | date, to: str | date):
@@ -192,13 +203,17 @@ class FinnHubAPIClient(BaseClient):
     def stock_insider_transactions(
         self, ticker: str, from_: str | date | None = None, to: str | date | None = None
     ):
-        return self._call(
-            self.client,
-            self.provider,
-            "stock_insider_transactions",
-            symbol=ticker,
-            _from=from_,
-            to=to,
+        return cached_call(
+            f"finnhub:insider_transactions:{ticker}:{from_}:{to}",
+            REDIS_CACHE_TTL_SECONDS_FINNHUB_INSIDERS,
+            lambda: self._call(
+                self.client,
+                self.provider,
+                "stock_insider_transactions",
+                symbol=ticker,
+                _from=from_,
+                to=to,
+            ),
         )
 
     def stock_lobbying(self, ticker: str, from_: str | date, to: str | date):

@@ -24,8 +24,8 @@ Usage:
         [--tickers MRNA,ALDX] [--out DIR] [--finnhub-delay 1.1] [--massive-delay 0]
         [--skip-massive] [--burst 70] [--massive-burst 8]
 
-Needs FINNHUB_API_KEY and MASSIVE_API_KEY in .env. Redis is optional (Finnhub company
-profiles are cached there when it is up).
+Needs FINNHUB_API_KEY and MASSIVE_API_KEY in .env. Redis is optional; when it is up,
+Finnhub responses may be served from the provider cache.
 """
 
 import argparse
@@ -196,8 +196,9 @@ def run(provider: str, fn, *args, **kwargs):
 def massive_list(mclient: MassiveAPIClient, method: str, n: int, **kwargs) -> dict:
     """First ``n`` items of a paginated Massive list call, in the standard shape.
 
-    The wrapper's own ``list_*`` methods return the SDK's lazy paginator unconsumed,
-    which is not JSON-serializable (and would page without end if it were iterated).
+    Calls the SDK directly (no cache or throttle), so the probe sees the live provider.
+    The wrapper's generic ``list_*`` methods return the SDK's lazy paginator unconsumed,
+    which is not JSON-serializable; ``list_short_interest`` materializes it itself.
     """
     extra = {"ticker": kwargs.get("ticker")}
     try:
@@ -565,20 +566,6 @@ def probe_ticker(ticker, finn, mclient, *, quiet: bool) -> dict:
     return metrics
 
 
-def probe_wrapper(mclient: MassiveAPIClient):
-    """The wrapper's list_* methods hand back an unconsumed paginator."""
-    resp = mclient.list_short_interest(ticker="MRNA", limit=1)
-    try:
-        json.dumps(resp)
-        print("[OK ] massive wrapper list_short_interest is JSON-serializable")
-    except TypeError as e:
-        print(
-            "[ERR] massive wrapper list_short_interest returns "
-            f"{type(resp.get('data')).__name__}: {e}\n"
-            "      -> the tool must materialize it (islice) before returning"
-        )
-
-
 def row(ticker: str, m: dict) -> str:
     def part(source, fmt):
         d = m.get(source)
@@ -675,7 +662,7 @@ def summarize(tickers):
 def probe_limits(finn, mclient, burst: int, massive_burst: int):
     """Fire calls back to back until the provider refuses; reports where it stopped."""
     print("\n===== RATE LIMITS =====")
-    tests = [("finnhub", lambda: finn.recommendation_trends("MRNA"), burst)]
+    tests = [("finnhub", lambda: finn.quote("MRNA"), burst)]
     if mclient is not None:
         tests.append(
             (
@@ -743,9 +730,6 @@ def main():
     )
     if "limits" in only:
         probe_limits(finn, mclient, args.burst, args.massive_burst)
-    if mclient is not None and ("detail" in only or "sample" in only):
-        probe_wrapper(mclient)
-        print()
     if "detail" in only:
         probe_tickers(custom or FOCUS, finn, mclient, quiet=False)
     if "sample" in only:

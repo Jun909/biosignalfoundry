@@ -24,19 +24,19 @@ biosignalfoundry/
 │   ├── agents/                   # Agent implementations for decision-making
 │   │   ├── clinical_pipeline_agent.py     # Agent that analyzes the clinical/regulatory pipeline (CompiledSubAgent)
 │   │   ├── financial_health_agent.py      # Agent that analyzes financial health (CompiledSubAgent)
-│   │   └── market_sentiment_agent.py      # Agent that analyzes market sentiment (CompiledSubAgent, no tools yet)
+│   │   └── market_sentiment_agent.py      # Agent that analyzes market sentiment (CompiledSubAgent)
 │   │
 │   ├── agent_tools/              # Tools and utilities for agents to use
 │   │   ├── __init__.py
 │   │   ├── clinical_pipeline_agent_tools.py        # Tools for FDA approvals, CRLs and 8-K events
 │   │   ├── financial_health_agent_tools.py         # Tools for financial metrics analysis
 │   │   ├── macro_context_agent_tools.py            # Tools for macroeconomic context
-│   │   └── market_sentiment_agent_tools.py         # Tools for market sentiment analysis
+│   │   └── market_sentiment_agent_tools.py         # Tools for analyst ratings, insider trades, news and short interest
 │   │
 │   ├── data_providers/           # API wrappers for external data sources
 │   │   ├── __init__.py
 │   │   ├── base.py               # Base class for all data providers
-│   │   ├── cache.py              # Shared Redis response cache (OpenFDA, SEC)
+│   │   ├── cache.py              # Shared Redis response cache for the data providers
 │   │   ├── alphavantage.py       # Stock price and technical analysis data
 │   │   ├── finnhub.py            # Financial market data and company info
 │   │   ├── fred.py               # Federal Reserve economic data
@@ -130,7 +130,7 @@ Defines `BioSignalFoundryOutput` and `build_agent(label, model=None)`, which bui
 Contains agent implementations that orchestrate decision-making pipelines. Each agent uses tools from `agent_tools/` to gather and analyze data. Agents are wrapped as `CompiledSubAgent` instances so they can be composed into the top-level deep agent.
 - `financial_health_agent.py`: Agent for analyzing biotech company financial health. Exposes `build_financial_health_subagent(llm, system_prompt)`, which returns a `CompiledSubAgent`.
 - `clinical_pipeline_agent.py`: Agent for the clinical and regulatory pipeline (stage, catalysts, FDA history). Exposes `build_clinical_pipeline_subagent(llm, system_prompt)` and `CLINICAL_PIPELINE_TOOLS` (the three tools above). Enabled from `v2.0.0` (`v1.0.0` + this subagent).
-- `market_sentiment_agent.py`: Agent for market sentiment (analyst views, insider activity, news tone). Exposes `build_market_sentiment_subagent(llm, system_prompt)` and `MARKET_SENTIMENT_TOOLS`, which is empty for now, so its prompt makes it report insufficient data. Enabled in `v3.0.0` (`v2.0.0` + this subagent).
+- `market_sentiment_agent.py`: Agent for market sentiment (analyst views, insider activity, news tone). Exposes `build_market_sentiment_subagent(llm, system_prompt)` and `MARKET_SENTIMENT_TOOLS` (the four tools below). Enabled in `v3.0.0` (`v2.0.0` + this subagent).
 
 ### **src/agent_tools/**
 Provides specialized functions (tools) that agents can invoke. The tools further filter and extract data from src/data_providers. Each tool file corresponds to a decision pipeline:
@@ -140,19 +140,23 @@ Provides specialized functions (tools) that agents can invoke. The tools further
   - `get_recent_8k_events`: SEC 8-K via `SECEdgarClient.get_8k_data`, keeping items 1.01, 1.02, 2.02, 2.05, 2.06, 3.01, 7.01 and 8.01, with a press-release or item-text excerpt. Needs `SEC_EDGAR_IDENTITY`.
 - **financial_health_agent_tools.py**: Financial metrics, revenue, cash flow analysis
 - **macro_context_agent_tools.py**: Macroeconomic indicators and context
-- **market_sentiment_agent_tools.py**: Market sentiment and investor sentiment analysis (empty; no tools yet)
+- **market_sentiment_agent_tools.py**: Tools for the market sentiment agent. Each takes a ticker and returns a size-bounded dict. A provider failure returns `ok=false` with a do-not-retry `instruction`; missing or stale data returns `ok=true, available=false`, so it is never read as a signal:
+  - `get_analyst_recommendations`: Finnhub `recommendation_trends`; latest rating counts, bullish/bearish share and the change against three periods earlier. Unavailable if the latest period is over 75 days old.
+  - `get_insider_transactions`: Finnhub insider filings over 180 days, reduced to open-market buys and sells of common stock (codes `P`/`S`, repeated rows dropped): totals per side, net, and the 8 latest trades. Foreign private issuers file none.
+  - `get_recent_company_news`: Finnhub `company_news` over 30 days, keeping articles that name the company (ticker matched in capitals only, market-research adverts dropped), headline mentions first, at most 3 per day and 12 in total, with 250-character summaries.
+  - `get_short_interest`: Massive short interest (latest 6 reports) with percent of shares outstanding (from the Finnhub profile) and changes. Unavailable if the latest report is over 45 days old. Needs `MASSIVE_API_KEY`.
 
 ### **src/data_providers/**
 Wrapper modules for external APIs. Each provider normalizes API responses into consistent JSON format with metadata.
 - **base.py**: Abstract base class defining provider interface
 - **alphavantage.py**: Stock prices, moving averages, technical indicators
-- **finnhub.py**: Company fundamentals, earnings, market cap
+- **finnhub.py**: Company fundamentals, earnings, market cap, analyst recommendations, insider transactions and company news. The free plan allows 60 calls a minute. `company_profile2` (1 day), `recommendation_trends` (1 day), `stock_insider_transactions` (6 hours) and `company_news` (1 hour) are cached in Redis
 - **fred.py**: Federal Reserve economic data (inflation, interest rates, etc.)
-- **cache.py**: `cached_call(key, ttl, fetch)`, the Redis cache used by `openfda.py` and `sec_edgar.py`. Only `ok` responses are cached and Redis errors count as a miss. TTLs: `REDIS_CACHE_TTL_SECONDS_OPENFDA` (1 day) and `REDIS_CACHE_TTL_SECONDS_SEC_EDGAR` (6 hours). Cached entries are not invalidated when parsing code changes, so clear the `sec_edgar:*` / `openfda:*` keys after changing how a response is built.
+- **cache.py**: `cached_call(key, ttl, fetch)`, the Redis cache used by `openfda.py`, `sec_edgar.py`, `finnhub.py` and `massive.py`. Only `ok` responses are cached and Redis errors count as a miss. TTLs: `REDIS_CACHE_TTL_SECONDS_OPENFDA` (1 day) and `REDIS_CACHE_TTL_SECONDS_SEC_EDGAR` (6 hours). Cached entries are not invalidated when parsing code changes, so clear the `sec_edgar:*` / `openfda:*` keys after changing how a response is built.
 - **sec_edgar.py**: SEC filings (10-K, 10-Q, 8-K) via `edgartools`; requires `SEC_EDGAR_IDENTITY`. `get_8k_data` is the validated path: items come from the filing's own item list, section text is parsed from the heading layout (including thin-space headings and stacked headings that share a body), and press releases are returned from the `EX-99.x` exhibit in `press_release`. Only US filers have 8-Ks; foreign filers (20-F/6-K) return no filings. Failures use the standard `_make_error` shape.
 - **openfda.py**: FDA data via `query()` (cached; a no-match 404 is `ok=True` with empty results; the API key is redacted from errors) and `query_all()` (pages through every match). Responses carry `total` and `truncated`. `company_search_keys()` and `matches_company()` map a listed company name to OpenFDA sponsor/company names (e.g. "Intra-Cellular" vs `INTRACELLULAR`). `drug/drugsfda` covers NDAs and ANDAs only, not biologics (BLAs). `transparency/crl` includes letters for applications that were later approved, so check `approval_status`.
 - **marketstack.py**: General market data
-- **massive.py**: OHLCV aggregate bars via the `massive` SDK
+- **massive.py**: OHLCV aggregate bars and short interest via the `massive` SDK. The free plan allows 5 requests a minute, so the client throttles itself (calls wait, up to about a minute, rather than fail; the limit is per process). `list_short_interest` returns the latest reports as a list, cached for a day. The SDK's other `list_*` calls return a lazy paginator that the generic wrappers do not materialize, so fix that before using one
 
 ### **src/core/**
 Shared infrastructure used by `app.py`, the agents and the scripts. Nothing here calls an LLM.

@@ -2,6 +2,9 @@ from deepagents import CompiledSubAgent
 from langchain.agents import create_agent
 from pydantic import BaseModel, Field
 
+from src.agent_tools.market_sentiment_agent_tools import (
+    get_analyst_recommendations, get_insider_transactions,
+    get_recent_company_news, get_short_interest)
 from src.middleware import LoggingMiddleware
 
 
@@ -11,6 +14,9 @@ class MarketSentimentAgentOutput(BaseModel):
     )
     insider_activity: str = Field(..., description="Recent insider buying or selling")
     news_tone: str = Field(..., description="Tone and main themes of recent news")
+    short_interest_view: str = Field(
+        ..., description="Level and direction of short interest"
+    )
     sentiment_level: str = Field(
         ..., description="Overall sentiment - Bullish | Neutral | Bearish | Unknown"
     )
@@ -19,9 +25,13 @@ class MarketSentimentAgentOutput(BaseModel):
 
 
 # Single source of truth for this subagent's tools: the builder uses it and the version
-# registry fingerprints it (see SUBAGENT_TOOLS in src/biosignalfoundry.py). Empty for
-# now: tools are added once their data providers have been validated.
-MARKET_SENTIMENT_TOOLS: list = []
+# registry fingerprints it (see SUBAGENT_TOOLS in src/biosignalfoundry.py).
+MARKET_SENTIMENT_TOOLS = [
+    get_analyst_recommendations,
+    get_insider_transactions,
+    get_recent_company_news,
+    get_short_interest,
+]
 
 
 def build_market_sentiment_subagent(llm, system_prompt: str) -> CompiledSubAgent:
@@ -34,6 +44,6 @@ def build_market_sentiment_subagent(llm, system_prompt: str) -> CompiledSubAgent
     )
     return CompiledSubAgent(
         name="market_sentiment_agent",
-        description="An agent that specializes in market sentiment towards biotech companies (analyst views, insider activity, news).",
+        description="An agent that specializes in market sentiment towards biotech companies (analyst views, insider activity, news, short interest).",
         runnable=agent,
     )

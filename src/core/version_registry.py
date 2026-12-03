@@ -133,10 +133,15 @@ VERSIONS: dict[str, VersionConfig] = {
                 "get_fda_complete_response_letters",
                 "get_recent_8k_events",
             ),
-            "market_sentiment": (),
+            "market_sentiment": (
+                "get_analyst_recommendations",
+                "get_insider_transactions",
+                "get_recent_company_news",
+                "get_short_interest",
+            ),
         },
-        prompt_hash="2c3a759b",
-        tool_hash="f31d8218",
+        prompt_hash="b137be27",
+        tool_hash="18f48e6d",
     ),
 }
 
