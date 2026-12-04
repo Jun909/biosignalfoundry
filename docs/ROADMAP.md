@@ -29,7 +29,8 @@ Phase-by-phase plan for BioSignalFoundry. For what the project is and why, see t
 
 ## Phase 2 — Signal Completeness
 * Wire remaining subagents: ~~clinical (OpenFDA)~~ ✅ Done in `v2.0.0` (FDA approvals, CRLs,
-  SEC 8-K events); macro (FRED) and sentiment (Finnhub) still open
+  SEC 8-K events); ~~sentiment (Finnhub)~~ ✅ Done in `v3.0.0` (analyst recommendations,
+  insider transactions, company news, short interest from Massive); macro (FRED) still open
 * ~~Explicit version registry: named versions (`v1.0.0`, `v1.0.1`, ...) defined as
   configurations (subagents, tools, prompts, model), replacing the git SHA + prompt hash
   label as the identifier~~ ✅ Done — see `src/core/version_registry.py` (a version is a
@@ -134,3 +135,39 @@ kept separate from the roadmap above on purpose.
   existing first)
 * **Discovery / news feed** — surfacing new biotech companies and sector news,
   not just answering direct queries
+* **Loop engineering (self-improving system)** — an analysis agent reads the code,
+  paper-trading metrics and past decisions and proposes one change at a time; a
+  coding agent implements it as a new version and opens a PR; a human reviews and
+  approves it on GitHub; the new version then runs in parallel batches against the
+  current best, and the results feed the next iteration. Build in stages, adding
+  autonomy only once earlier proposals have tended to improve results: analysis
+  reports, then hypotheses filed as issues, then PRs from approved issues, then
+  more automation. Guardrails:
+  - performance changes need evidence from several matured batches, and a limited
+    number of versions are under test at once
+  - a winning version is confirmed on new batches before it becomes
+    `DEFAULT_VERSION`
+  - the agents cannot change evaluation code, tests, the watchlist or the version
+    drift checks, and registered versions are never edited in place
+  - every PR states its evidence, sample size, expected effect and what would
+    prove it wrong
+* **Simulated, then autonomous trading (personal use)** — a long-term experiment
+  with a small amount (around €500) that can be lost entirely. Execution stays a
+  separate component, so the analysis system itself remains "not a trading bot".
+  Move to the next stage only when the previous one holds up:
+  1. a simulated portfolio per version, run forward only on new data, with
+     position sizing, selling rules, cash limits, realistic order timing, broker
+     fees, currency conversion, spread, slippage and AI/data costs (tax estimated
+     when judging final profit)
+  2. a broker practice account, including behaviour when data or services fail
+  3. real money starting with part of the budget, each trade approved by a human,
+     checking that results match the simulation
+  4. autonomy within limits enforced in deterministic code, not by the LLM:
+     maximum per stock and per day, no borrowing, short selling or options, a
+     total-loss stop, a manual off switch, and no trade on missing or odd data
+
+  The deployment rule is written down before seeing results (for example: one
+  unchanged version beats holding XBI after all costs over at least 12 months,
+  within a set maximum drop from its peak). New versions, including ones from the
+  self-improving loop, never reach real money without human approval and testing.
+  Check broker terms and tax rules before stage 3

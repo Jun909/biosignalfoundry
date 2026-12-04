@@ -188,6 +188,12 @@ OptionsContract(additional_underlyings=None, cfi='OCASPS', contract_type='call',
 
 ## `list_short_interest`
 
+`MassiveAPIClient.list_short_interest(ticker, limit=6)` returns the latest reports as a
+list, newest first, cached for 1 day. The free plan allows 5 requests a minute and the
+client throttles itself. When calling the SDK directly, sort with
+`sort="settlement_date.desc"`: separate `sort`/`order` arguments are ignored and the oldest
+records (2017) come back first. Reports are twice a month.
+
 Sample output:
 
 ```python

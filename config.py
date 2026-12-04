@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     finnhub_api_key: str
     marketstack_api_key: str | None = None
     openfda_api_key: str | None = None
+    massive_api_key: str | None = None
     # SEC asks automated clients to declare a contact ("Name email"); edgartools needs it
     sec_edgar_identity: str | None = None
     # other providers (in the future when we wire them up)
@@ -73,6 +74,9 @@ REDIS_CACHE_TTL_SECONDS_ALPHAVANTAGE_ERROR = (
     300  # 5 min — lets quota reset before retrying
 )
 REDIS_CACHE_TTL_SECONDS_FINNHUB = 86400
+REDIS_CACHE_TTL_SECONDS_FINNHUB_INSIDERS = 21600  # 6h
+REDIS_CACHE_TTL_SECONDS_FINNHUB_NEWS = 3600  # 1h: news moves within the day
+REDIS_CACHE_TTL_SECONDS_MASSIVE_SHORT_INTEREST = 86400  # published twice a month
 REDIS_CACHE_TTL_SECONDS_OPENFDA = 86400
 REDIS_CACHE_TTL_SECONDS_SEC_EDGAR = 21600  # 6h: 8-Ks can matter the same day
 REDIS_CACHE_TTL_SECONDS_BIOSIGNALFOUNDRY = 120
@@ -81,4 +85,5 @@ ALPHAVANTAGE_API_KEY = settings.alphavantage_api_key
 FINNHUB_API_KEY = settings.finnhub_api_key
 MARKETSTACK_API_KEY = settings.marketstack_api_key
 OPENFDA_API_KEY = settings.openfda_api_key
+MASSIVE_API_KEY = settings.massive_api_key
 SEC_EDGAR_IDENTITY = settings.sec_edgar_identity

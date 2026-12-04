@@ -10,6 +10,11 @@ TOOL_LABELS: dict[str, str] = {
     "get_fda_complete_response_letters": "Fetching FDA complete response letters",
     "get_recent_8k_events": "Fetching recent SEC 8-K events",
     "clinical_pipeline_agent": "Running clinical pipeline analysis",
+    "get_analyst_recommendations": "Fetching analyst recommendations",
+    "get_insider_transactions": "Fetching insider transactions",
+    "get_recent_company_news": "Fetching recent company news",
+    "get_short_interest": "Fetching short interest",
+    "market_sentiment_agent": "Running market sentiment analysis",
 }
 
 

@@ -21,10 +21,13 @@ from pathlib import Path
 
 from src.prompts.biosignalfoundry_prompt import biosignalfoundry_prompt
 from src.prompts.biosignalfoundry_v2_prompt import biosignalfoundry_v2_prompt
+from src.prompts.biosignalfoundry_v3_prompt import biosignalfoundry_v3_prompt
 from src.prompts.clinical_pipeline_agent_prompt import \
     clinical_pipeline_agent_prompt
 from src.prompts.financial_health_agent_prompt import \
     financial_health_agent_prompt
+from src.prompts.market_sentiment_agent_prompt import \
+    market_sentiment_agent_prompt
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -34,6 +37,8 @@ PROMPTS: dict[str, str] = {
     "financial_health_agent": financial_health_agent_prompt,
     "biosignalfoundry_v2": biosignalfoundry_v2_prompt,
     "clinical_pipeline_agent": clinical_pipeline_agent_prompt,
+    "biosignalfoundry_v3": biosignalfoundry_v3_prompt,
+    "market_sentiment_agent": market_sentiment_agent_prompt,
 }
 
 

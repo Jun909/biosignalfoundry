@@ -1,8 +1,12 @@
 from datetime import date, datetime
+from itertools import islice
 
 from massive import RESTClient
 
+from config import REDIS_CACHE_TTL_SECONDS_MASSIVE_SHORT_INTEREST
+
 from .base import BaseClient
+from .cache import cached_call
 
 
 class MassiveAPIClient(BaseClient):
@@ -10,6 +14,11 @@ class MassiveAPIClient(BaseClient):
     Thin Python wrapper for MassiveAPIClient. Converts SDK objects to plain
     dictionaries and returns metadata in a JSON-friendly structure.
     """
+
+    # The free plan allows 5 requests a minute across endpoints; calls wait their turn
+    # (per client instance) instead of failing with a 429.
+    _rate_limit_calls = 5
+    _rate_limit_period = 61.0
 
     def __init__(self, api_key: str):
         self.client = RESTClient(api_key=api_key)
@@ -257,20 +266,37 @@ class MassiveAPIClient(BaseClient):
             **kwargs,
         )
 
-    def list_short_interest(
-        self, ticker: str | None = None, limit: int | None = None, *args, **kwargs
-    ) -> dict:
+    def list_short_interest(self, ticker: str, limit: int = 6) -> dict:
         """
-        ContractsClient
+        The latest short-interest reports for a ticker, newest first. Published twice a
+        month, so responses are cached for a day.
+
+        The SDK returns a lazy paginator, so the records are materialized here. Its
+        ``sort`` must be ``<field>.<direction>``; without it the oldest come first.
         """
-        return self._call(
-            self.client,
-            self.provider,
-            "list_short_interest",
-            ticker=ticker,
-            limit=limit,
-            *args,
-            **kwargs,
+
+        def fetch() -> dict:
+            self._throttle()
+            extra = {"ticker": ticker}
+            try:
+                records = list(
+                    islice(
+                        self.client.list_short_interest(
+                            ticker=ticker, limit=limit, sort="settlement_date.desc"
+                        ),
+                        limit,
+                    )
+                )
+            except Exception as e:
+                return self._make_error(self.provider, "list_short_interest", e, extra)
+            return self._make_response(
+                self.provider, "list_short_interest", records, extra
+            )
+
+        return cached_call(
+            f"massive:short_interest:{ticker}:{limit}",
+            REDIS_CACHE_TTL_SECONDS_MASSIVE_SHORT_INTEREST,
+            fetch,
         )
 
     def list_short_volume(
