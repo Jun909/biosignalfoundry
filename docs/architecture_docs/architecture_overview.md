@@ -24,13 +24,14 @@ biosignalfoundry/
 │   ├── agents/                   # Agent implementations for decision-making
 │   │   ├── clinical_pipeline_agent.py     # Agent that analyzes the clinical/regulatory pipeline (CompiledSubAgent)
 │   │   ├── financial_health_agent.py      # Agent that analyzes financial health (CompiledSubAgent)
+│   │   ├── macro_context_agent.py         # Agent that analyzes the macro backdrop (CompiledSubAgent, no tools yet)
 │   │   └── market_sentiment_agent.py      # Agent that analyzes market sentiment (CompiledSubAgent)
 │   │
 │   ├── agent_tools/              # Tools and utilities for agents to use
 │   │   ├── __init__.py
 │   │   ├── clinical_pipeline_agent_tools.py        # Tools for FDA approvals, CRLs and 8-K events
 │   │   ├── financial_health_agent_tools.py         # Tools for financial metrics analysis
-│   │   ├── macro_context_agent_tools.py            # Tools for macroeconomic context
+│   │   ├── macro_context_agent_tools.py            # Tools for macroeconomic context (empty; no tools yet)
 │   │   └── market_sentiment_agent_tools.py         # Tools for analyst ratings, insider trades, news and short interest
 │   │
 │   ├── data_providers/           # API wrappers for external data sources
@@ -65,8 +66,10 @@ biosignalfoundry/
 │   │   ├── biosignalfoundry_prompt.py               # Main system prompt (v1.0.0)
 │   │   ├── biosignalfoundry_v2_prompt.py            # Main system prompt (v2.0.0, mentions clinical pipeline agent)
 │   │   ├── biosignalfoundry_v3_prompt.py            # Main system prompt (v3.0.0, mentions market sentiment agent)
+│   │   ├── biosignalfoundry_v4_prompt.py            # Main system prompt (v4.0.0, mentions macro context agent)
 │   │   ├── clinical_pipeline_agent_prompt.py        # Clinical pipeline agent prompt
 │   │   ├── financial_health_agent_prompt.py         # Financial health agent prompt
+│   │   ├── macro_context_agent_prompt.py            # Macro context agent prompt
 │   │   └── market_sentiment_agent_prompt.py         # Market sentiment agent prompt
 │   │
 │   └── evaluation/                # Signal evaluation framework for paper trading
@@ -131,6 +134,7 @@ Contains agent implementations that orchestrate decision-making pipelines. Each 
 - `financial_health_agent.py`: Agent for analyzing biotech company financial health. Exposes `build_financial_health_subagent(llm, system_prompt)`, which returns a `CompiledSubAgent`.
 - `clinical_pipeline_agent.py`: Agent for the clinical and regulatory pipeline (stage, catalysts, FDA history). Exposes `build_clinical_pipeline_subagent(llm, system_prompt)` and `CLINICAL_PIPELINE_TOOLS` (the three tools above). Enabled from `v2.0.0` (`v1.0.0` + this subagent).
 - `market_sentiment_agent.py`: Agent for market sentiment (analyst views, insider activity, news tone). Exposes `build_market_sentiment_subagent(llm, system_prompt)` and `MARKET_SENTIMENT_TOOLS` (the four tools below). Enabled in `v3.0.0` (`v2.0.0` + this subagent).
+- `macro_context_agent.py`: Agent for the macroeconomic backdrop (interest rates, inflation, economic growth), which applies to the whole sector rather than one company. Exposes `build_macro_context_subagent(llm, system_prompt)` and `MACRO_CONTEXT_TOOLS`, which is empty for now, so its prompt makes it report insufficient data. Enabled in `v4.0.0` (`v3.0.0` + this subagent); the v4 supervisor prompt uses it mainly to adjust confidence, not the decision.
 
 ### **src/agent_tools/**
 Provides specialized functions (tools) that agents can invoke. The tools further filter and extract data from src/data_providers. Each tool file corresponds to a decision pipeline:
@@ -188,7 +192,7 @@ Shared infrastructure used by `app.py`, the agents and the scripts. Nothing here
 
 ### **src/middleware/**
 LangChain `AgentMiddleware` implementations applied at agent construction time:
-- **logging_middleware.py**: `LoggingMiddleware` — logs the agent's input message, every model decision (tool calls or final answer), each tool execution with elapsed time, and the final agent response. Applied to `biosignalfoundry` and each subagent (`financial_health_agent`, `clinical_pipeline_agent`, `market_sentiment_agent`).
+- **logging_middleware.py**: `LoggingMiddleware` — logs the agent's input message, every model decision (tool calls or final answer), each tool execution with elapsed time, and the final agent response. Applied to `biosignalfoundry` and each subagent (`financial_health_agent`, `clinical_pipeline_agent`, `market_sentiment_agent`, `macro_context_agent`).
 
 ### **src/prompts/**
 LLM prompt templates:
@@ -198,6 +202,8 @@ LLM prompt templates:
 - **clinical_pipeline_agent_prompt.py**: Specialized prompt for the clinical pipeline agent
 - **biosignalfoundry_v3_prompt.py**: Supervisor prompt for `v3.0.0`, a copy of the v2 prompt that also delegates to the market sentiment agent
 - **market_sentiment_agent_prompt.py**: Specialized prompt for the market sentiment agent
+- **biosignalfoundry_v4_prompt.py**: Supervisor prompt for `v4.0.0`, a copy of the v3 prompt that also delegates to the macro context agent
+- **macro_context_agent_prompt.py**: Specialized prompt for the macro context agent
 
 ### **src/evaluation/**
 Signal evaluation framework for validating paper trading signals against price data. Evaluates how well `BUY / SELL / HOLD / AVOID` signals predicted actual forward returns:
@@ -250,7 +256,7 @@ Steps 2–5 are cheap, deterministic guards in `src/core/` that run before any L
 4. **Result cache**: looks up `biosignalfoundry:analyze:<DEFAULT_VERSION>:<TICKER>` in Redis (keyed on the resolved ticker, so "Moderna" and "MRNA" share an entry, and on the version, so changing `DEFAULT_VERSION` never serves the previous version's answer). A hit is streamed back immediately.
 5. **Daily budget** (`rate_limiter.check_and_consume_daily_budget`): only cache misses consume it. Over the cap returns 503. Redis errors fail open.
 6. The request is forwarded to **`biosignalfoundry`** (`src/biosignalfoundry.py`) — a `deepagents` deep agent that acts as the supervisor — with a `StreamingProgressCallback` attached so tool starts reach the client as `progress` events
-7. The supervisor delegates to the **financial health subagent** (`src/agents/financial_health_agent.py`) via the `CompiledSubAgent` interface (from `v2.0.0` the supervisor also delegates to the **clinical pipeline subagent**, `src/agents/clinical_pipeline_agent.py`, whose tools are in `src/agent_tools/clinical_pipeline_agent_tools.py`, and from `v3.0.0` to the **market sentiment subagent**, `src/agents/market_sentiment_agent.py`)
+7. The supervisor delegates to the **financial health subagent** (`src/agents/financial_health_agent.py`) via the `CompiledSubAgent` interface (from `v2.0.0` the supervisor also delegates to the **clinical pipeline subagent**, `src/agents/clinical_pipeline_agent.py`, whose tools are in `src/agent_tools/clinical_pipeline_agent_tools.py`, from `v3.0.0` to the **market sentiment subagent**, `src/agents/market_sentiment_agent.py`, and from `v4.0.0` to the **macro context subagent**, `src/agents/macro_context_agent.py`)
 8. The sub-agent calls **Agent Tools** (`src/agent_tools/financial_health_agent_tools.py`) to gather specific data points
 9. Agent Tools call **Data Providers** (`src/data_providers/`) which hit external APIs and cache responses in **Redis**
 10. The sub-agent returns a structured `FinancialHealthAgentOutput` to the supervisor

@@ -9,6 +9,8 @@ from src.agents.clinical_pipeline_agent import (
     CLINICAL_PIPELINE_TOOLS, build_clinical_pipeline_subagent)
 from src.agents.financial_health_agent import (FINANCIAL_HEALTH_TOOLS,
                                                build_financial_health_subagent)
+from src.agents.macro_context_agent import (MACRO_CONTEXT_TOOLS,
+                                            build_macro_context_subagent)
 from src.agents.market_sentiment_agent import (MARKET_SENTIMENT_TOOLS,
                                                build_market_sentiment_subagent)
 from src.core.subagent_capture import capture_structured_output
@@ -34,6 +36,7 @@ SUBAGENT_BUILDERS: dict[str, Callable[..., CompiledSubAgent]] = {
     "financial_health": build_financial_health_subagent,
     "clinical_pipeline": build_clinical_pipeline_subagent,
     "market_sentiment": build_market_sentiment_subagent,
+    "macro_context": build_macro_context_subagent,
 }
 
 # Subagent name -> the tools it exposes to the LLM (the same objects its builder uses).
@@ -42,6 +45,7 @@ SUBAGENT_TOOLS: dict[str, list] = {
     "financial_health": FINANCIAL_HEALTH_TOOLS,
     "clinical_pipeline": CLINICAL_PIPELINE_TOOLS,
     "market_sentiment": MARKET_SENTIMENT_TOOLS,
+    "macro_context": MACRO_CONTEXT_TOOLS,
 }
 
 
