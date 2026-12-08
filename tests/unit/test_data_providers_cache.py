@@ -21,19 +21,24 @@ src/data_providers/marketstack.py); rather than duplicating the same test
 """
 
 import json
+import math
+from datetime import date, datetime
 from unittest.mock import MagicMock, patch
 
 from redis.exceptions import ConnectionError as RedisConnectionError
 
 import src.data_providers.alphavantage as alphavantage_module
+import src.data_providers.cache as cache_module
 import src.data_providers.finnhub as finnhub_module
 import src.data_providers.marketstack as marketstack_module
 from config import (REDIS_CACHE_TTL_SECONDS_ALPHAVANTAGE,
                     REDIS_CACHE_TTL_SECONDS_ALPHAVANTAGE_ERROR,
                     REDIS_CACHE_TTL_SECONDS_FINNHUB,
+                    REDIS_CACHE_TTL_SECONDS_FRED,
                     REDIS_CACHE_TTL_SECONDS_MARKETSTACK)
 from src.data_providers.alphavantage import AlphaVantageAPIClient
 from src.data_providers.finnhub import FinnHubAPIClient
+from src.data_providers.fred import FredAPIClient
 from src.data_providers.marketstack import MarketStackAPIClient
 
 # ---------------------------------------------------------------------------
@@ -289,3 +294,106 @@ class TestMarketStackTickerInformation:
 
         assert result["ok"] is True
         assert result["data"] == payload
+
+
+# ---------------------------------------------------------------------------
+# fred.py — get_series / get_series_info (cached through cache.cached_call)
+# ---------------------------------------------------------------------------
+
+
+class TestFredCache:
+    def setup_method(self):
+        self.client = FredAPIClient(api_key="dummy")
+        self.client._call = MagicMock(
+            return_value={
+                "ok": True,
+                "series_id": "DGS10",
+                "data": [{"date": "2026-12-04T00:00:00", "value": 5.01}],
+            }
+        )
+
+    def test_cache_hit_skips_api_call(self):
+        cached = {"ok": True, "series_id": "DGS10", "data": []}
+        with patch.object(
+            cache_module.redis_client, "get", return_value=json.dumps(cached)
+        ):
+            result = self.client.get_series("DGS10", observation_start="2025-11-01")
+
+        assert result == cached
+        self.client._call.assert_not_called()
+
+    def test_cache_miss_calls_api_and_writes_cache(self):
+        with (
+            patch.object(cache_module.redis_client, "get", return_value=None),
+            patch.object(cache_module.redis_client, "setex") as mock_setex,
+        ):
+            result = self.client.get_series("DGS10", observation_start="2025-11-01")
+
+        mock_setex.assert_called_once_with(
+            "fred:get_series:DGS10:2025-11-01:None",
+            REDIS_CACHE_TTL_SECONDS_FRED,
+            json.dumps(result),
+        )
+
+    def test_date_and_string_arguments_share_one_cache_key(self):
+        """A tool passing ``date.today() - timedelta(...)`` must hit the same entry
+        as one passing the ISO string, and FRED must receive a plain date."""
+        with (
+            patch.object(cache_module.redis_client, "get", return_value=None),
+            patch.object(cache_module.redis_client, "setex") as mock_setex,
+        ):
+            self.client.get_series(
+                "DGS10", observation_start=datetime(2025, 11, 1, 15, 30)
+            )
+            self.client.get_series("DGS10", observation_start=date(2025, 11, 1))
+
+        keys = {c.args[0] for c in mock_setex.call_args_list}
+        assert keys == {"fred:get_series:DGS10:2025-11-01:None"}
+        assert self.client._call.call_args.kwargs["observation_start"] == "2025-11-01"
+
+    def test_failed_api_call_is_not_cached(self):
+        failure = {"ok": False, "data": [], "error": "Too Many Requests"}
+        self.client._call.return_value = failure
+        with (
+            patch.object(cache_module.redis_client, "get", return_value=None),
+            patch.object(cache_module.redis_client, "setex") as mock_setex,
+        ):
+            result = self.client.get_series("DGS10")
+
+        assert result == failure
+        mock_setex.assert_not_called()
+
+    def test_missing_values_survive_the_cache_round_trip(self):
+        """FRED marks gaps (holidays, unpublished months) as NaN; a cached response
+        must still show them as missing, not as a number."""
+        self.client._call.return_value = {
+            "ok": True,
+            "data": [{"date": "2025-10-01T00:00:00", "value": float("nan")}],
+        }
+        with (
+            patch.object(cache_module.redis_client, "get", return_value=None),
+            patch.object(cache_module.redis_client, "setex") as mock_setex,
+        ):
+            self.client.get_series("CPIAUCSL")
+        stored = mock_setex.call_args.args[2]
+
+        with patch.object(cache_module.redis_client, "get", return_value=stored):
+            result = self.client.get_series("CPIAUCSL")
+
+        assert math.isnan(result["data"][0]["value"])
+
+    def test_series_info_is_cached(self):
+        with (
+            patch.object(cache_module.redis_client, "get", return_value=None),
+            patch.object(cache_module.redis_client, "setex") as mock_setex,
+        ):
+            self.client.get_series_info("DGS10")
+
+        assert mock_setex.call_args.args[:2] == (
+            "fred:get_series_info:DGS10",
+            REDIS_CACHE_TTL_SECONDS_FRED,
+        )
+
+    def test_rate_limit_stays_under_freds_120_per_minute(self):
+        assert 0 < FredAPIClient._rate_limit_calls < 120
+        assert FredAPIClient._rate_limit_period >= 60
