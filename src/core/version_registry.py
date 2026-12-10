@@ -166,10 +166,15 @@ VERSIONS: dict[str, VersionConfig] = {
                 "get_recent_company_news",
                 "get_short_interest",
             ),
-            "macro_context": (),
+            "macro_context": (
+                "get_rate_environment",
+                "get_inflation_trend",
+                "get_economic_backdrop",
+                "get_financing_conditions",
+            ),
         },
-        prompt_hash="dda1af7d",
-        tool_hash="852760cb",
+        prompt_hash="f16cb2dc",
+        tool_hash="b2574d46",
     ),
 }
 

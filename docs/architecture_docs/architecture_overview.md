@@ -24,14 +24,14 @@ biosignalfoundry/
 │   ├── agents/                   # Agent implementations for decision-making
 │   │   ├── clinical_pipeline_agent.py     # Agent that analyzes the clinical/regulatory pipeline (CompiledSubAgent)
 │   │   ├── financial_health_agent.py      # Agent that analyzes financial health (CompiledSubAgent)
-│   │   ├── macro_context_agent.py         # Agent that analyzes the macro backdrop (CompiledSubAgent, no tools yet)
+│   │   ├── macro_context_agent.py         # Agent that analyzes the macro backdrop (CompiledSubAgent)
 │   │   └── market_sentiment_agent.py      # Agent that analyzes market sentiment (CompiledSubAgent)
 │   │
 │   ├── agent_tools/              # Tools and utilities for agents to use
 │   │   ├── __init__.py
 │   │   ├── clinical_pipeline_agent_tools.py        # Tools for FDA approvals, CRLs and 8-K events
 │   │   ├── financial_health_agent_tools.py         # Tools for financial metrics analysis
-│   │   ├── macro_context_agent_tools.py            # Tools for macroeconomic context (empty; no tools yet)
+│   │   ├── macro_context_agent_tools.py            # Tools for rates, inflation, the economy and financing conditions (FRED)
 │   │   └── market_sentiment_agent_tools.py         # Tools for analyst ratings, insider trades, news and short interest
 │   │
 │   ├── data_providers/           # API wrappers for external data sources
@@ -134,7 +134,7 @@ Contains agent implementations that orchestrate decision-making pipelines. Each 
 - `financial_health_agent.py`: Agent for analyzing biotech company financial health. Exposes `build_financial_health_subagent(llm, system_prompt)`, which returns a `CompiledSubAgent`.
 - `clinical_pipeline_agent.py`: Agent for the clinical and regulatory pipeline (stage, catalysts, FDA history). Exposes `build_clinical_pipeline_subagent(llm, system_prompt)` and `CLINICAL_PIPELINE_TOOLS` (the three tools above). Enabled from `v2.0.0` (`v1.0.0` + this subagent).
 - `market_sentiment_agent.py`: Agent for market sentiment (analyst views, insider activity, news tone). Exposes `build_market_sentiment_subagent(llm, system_prompt)` and `MARKET_SENTIMENT_TOOLS` (the four tools below). Enabled in `v3.0.0` (`v2.0.0` + this subagent).
-- `macro_context_agent.py`: Agent for the macroeconomic backdrop (interest rates, inflation, economic growth), which applies to the whole sector rather than one company. Exposes `build_macro_context_subagent(llm, system_prompt)` and `MACRO_CONTEXT_TOOLS`, which is empty for now, so its prompt makes it report insufficient data. Enabled in `v4.0.0` (`v3.0.0` + this subagent); the v4 supervisor prompt uses it mainly to adjust confidence, not the decision.
+- `macro_context_agent.py`: Agent for the macroeconomic backdrop (interest rates, inflation, economic growth), which applies to the whole sector rather than one company. Exposes `build_macro_context_subagent(llm, system_prompt)` and `MACRO_CONTEXT_TOOLS` (the four tools below). Its output covers rates, inflation, the economy and financing conditions. Enabled in `v4.0.0` (`v3.0.0` + this subagent); the v4 supervisor prompt uses it mainly to adjust confidence, not the decision.
 
 ### **src/agent_tools/**
 Provides specialized functions (tools) that agents can invoke. The tools further filter and extract data from src/data_providers. Each tool file corresponds to a decision pipeline:
@@ -143,7 +143,11 @@ Provides specialized functions (tools) that agents can invoke. The tools further
   - `get_fda_complete_response_letters`: OpenFDA `transparency/crl`, newest first, with the dataset's approval status and an excerpt starting at the FDA's decision sentence.
   - `get_recent_8k_events`: SEC 8-K via `SECEdgarClient.get_8k_data`, keeping items 1.01, 1.02, 2.02, 2.05, 2.06, 3.01, 7.01 and 8.01, with a press-release or item-text excerpt. Needs `SEC_EDGAR_IDENTITY`.
 - **financial_health_agent_tools.py**: Financial metrics, revenue, cash flow analysis
-- **macro_context_agent_tools.py**: Macroeconomic indicators and context
+- **macro_context_agent_tools.py**: Tools for the macro context agent, all reading FRED series. The data covers the whole market, so the tools take no arguments (and `fred.py` caches each series for 6 hours, so a batch fetches each once). The values and changes are computed in code; each result is under about 700 bytes. A provider failure on every series returns `ok=false` with a do-not-retry `instruction`; a missing or stale measure returns `available=false` with a note, so it is never read as a signal. A series is stale when its latest observation is older than 7 days (daily), 14 (weekly) or 75 (monthly; FRED dates a month at its first day). A change is left out (`null`) when the value at its start date is missing, instead of using an older one:
+  - `get_rate_environment`: `DFF`, `DGS2`, `DGS10`, `DFII10` (10-year real yield) with 3- and 12-month changes in percentage points and a 3-month trend (steady within 0.15pp), and the 10y-2y curve (`T10Y2Y`) as inverted, flat or positive.
+  - `get_inflation_trend`: core PCE (`PCEPILFE`), core CPI (`CPILFESL`) and headline CPI (`CPIAUCSL`) as year-over-year and 3-month annualized rates with a momentum label, and 10-year breakeven inflation (`T10YIE`). CPI for October 2025 was never published, so a year-over-year rate whose base month is missing is `null` with a note.
+  - `get_economic_backdrop`: unemployment (`UNRATE`) with changes and the Sahm gap (recession signal at 0.5pp), average job growth over 3 months (`PAYEMS`), and jobless claims (`ICSA`) as a 4-week average against the 52-week average.
+  - `get_financing_conditions`: high-yield credit spread (`BAMLH0A0HYM2`, FRED has about 3 years of history), Chicago Fed financial conditions index (`NFCI`, above 0 is tighter than average) and the VIX (`VIXCLS`), each with its 3-month change and percentile within the past year.
 - **market_sentiment_agent_tools.py**: Tools for the market sentiment agent. Each takes a ticker and returns a size-bounded dict. A provider failure returns `ok=false` with a do-not-retry `instruction`; missing or stale data returns `ok=true, available=false`, so it is never read as a signal:
   - `get_analyst_recommendations`: Finnhub `recommendation_trends`; latest rating counts, bullish/bearish share and the change against three periods earlier. Unavailable if the latest period is over 75 days old.
   - `get_insider_transactions`: Finnhub insider filings over 180 days, reduced to open-market buys and sells of common stock (codes `P`/`S`, repeated rows dropped): totals per side, net, and the 8 latest trades. Foreign private issuers file none.

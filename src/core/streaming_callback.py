@@ -15,6 +15,10 @@ TOOL_LABELS: dict[str, str] = {
     "get_recent_company_news": "Fetching recent company news",
     "get_short_interest": "Fetching short interest",
     "market_sentiment_agent": "Running market sentiment analysis",
+    "get_rate_environment": "Fetching interest rate environment",
+    "get_inflation_trend": "Fetching inflation trend",
+    "get_economic_backdrop": "Fetching economic backdrop",
+    "get_financing_conditions": "Fetching financing conditions",
     "macro_context_agent": "Running macro context analysis",
 }
 
