@@ -29,16 +29,25 @@ This is not a trading bot nor financial advice.
 
 The MVP is shipped. Check it out here: https://biosignalfoundry-two.vercel.app The system runs end-to-end: a user asks a question about a biotech stock and receives a structured investment decision with reasoning in real time.
 
-**Backend** (`app.py`) — FastAPI service with:
-* A LangChain-based AI reasoning agent that pulls from multiple data providers
-* Server-Sent Events (SSE) for real-time streaming progress to the client
-* Redis caching of completed analyses to avoid redundant agent runs
-* Structured JSON output validated against a typed schema
+**Under the hood**
 
-**Frontend** (`ui/`) — React + TypeScript UI with:
-* Free-text input and curated suggestion prompts
-* Live progress updates streamed from the backend during analysis
-* Decision badge (BUY / SELL / HOLD / AVOID), confidence bar, and full reasoning display
+A **supervisor** agent receives the question and delegates to four specialist
+subagents, each looking at one angle of the company. Each subagent calls its own
+data tools, extracts structured signals, and reports back. The supervisor weighs
+the four reports and produces the final BUY / SELL / HOLD / AVOID decision with
+its reasoning.
+
+| Subagent | What it looks at, in plain words |
+|---|---|
+| **Financial health** | Can the company afford to keep going? Revenue, losses and cash runway. |
+| **Clinical pipeline** | How is the science doing? FDA approvals, rejection letters and major SEC filings. |
+| **Market sentiment** | What are others doing? Analyst ratings, insider trades, news and short interest. |
+| **Macro context** | Is the economy helping or hurting? Interest rates, inflation and how easy it is for biotechs to raise money. |
+
+Around the agents sits a FastAPI backend (`app.py`) that streams live progress to a
+React + TypeScript UI over SSE and caches finished analyses in Redis. Each
+combination of agents, prompts and tools is a pinned, versioned configuration so
+versions can be compared fairly through paper trading.
 
 **Data Providers**
 * Alphavantage, Finnhub, FRED, SEC (via edgartools), OpenFDA, Marketstack, Massive
