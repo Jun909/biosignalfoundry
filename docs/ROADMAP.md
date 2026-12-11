@@ -85,8 +85,16 @@ Phase-by-phase plan for BioSignalFoundry. For what the project is and why, see t
   paper trades are labelled `<git sha>-<prompt hash>` (plus `-dirty` for uncommitted
   changes). Superseded as the identifier by the explicit version registry above; it
   stays as metadata (`git_sha`, `prompt_hash`)
-* Test run evaluation for v1.0.0
-* RAG over SEC filings (10-K/10-Q) for grounded, citable reasoning
+* RAG over SEC filings (10-K/10-Q) for grounded, citable reasoning. Plan: add it as a
+  fifth subagent (a new MAJOR version, `v5.0.0`), named after what it checks (for example
+  `filings_analysis`), not after the technique.
+  * What it looks for: going-concern warnings, cash runway, dilution, risk factors, lawsuits
+  * Start simple: fetch the key filing sections (risk factors, liquidity, pipeline) and
+    search inside them. Add embeddings and a vector store (pgvector) only if that is not enough
+  * If we build an index, build it ahead of time, not during `/analyze`
+  * Only use filings dated on or before the signal date, so old versions stay reproducible
+  * Every signal must name its source (filing number and section)
+  * 8-K events stay in `clinical_pipeline`; this agent only reads 10-K and 10-Q text
 * ~~Define versioning~~ ✅ Done (policy) — MAJOR/MINOR/PATCH bump rules are in the
   "Versions" section of `AGENTS.md`. Tool manifest ✅ done — each version
   declares its subagents' tool names and pins a hash of their interfaces (name, description,
