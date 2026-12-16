@@ -25,7 +25,8 @@ biosignalfoundry/
 │   │   ├── clinical_pipeline_agent.py     # Agent that analyzes the clinical/regulatory pipeline (CompiledSubAgent)
 │   │   ├── financial_health_agent.py      # Agent that analyzes financial health (CompiledSubAgent)
 │   │   ├── macro_context_agent.py         # Agent that analyzes the macro backdrop (CompiledSubAgent)
-│   │   └── market_sentiment_agent.py      # Agent that analyzes market sentiment (CompiledSubAgent)
+│   │   ├── market_sentiment_agent.py      # Agent that analyzes market sentiment (CompiledSubAgent)
+│   │   └── sec_filings_agent.py           # Skeleton for 10-K/10-Q analysis; no tools yet
 │   │
 │   ├── agent_tools/              # Tools and utilities for agents to use
 │   │   ├── __init__.py
@@ -135,6 +136,7 @@ Contains agent implementations that orchestrate decision-making pipelines. Each 
 - `clinical_pipeline_agent.py`: Agent for the clinical and regulatory pipeline (stage, catalysts, FDA history). Exposes `build_clinical_pipeline_subagent(llm, system_prompt)` and `CLINICAL_PIPELINE_TOOLS` (the three tools above). Enabled from `v2.0.0` (`v1.0.0` + this subagent).
 - `market_sentiment_agent.py`: Agent for market sentiment (analyst views, insider activity, news tone). Exposes `build_market_sentiment_subagent(llm, system_prompt)` and `MARKET_SENTIMENT_TOOLS` (the four tools below). Enabled in `v3.0.0` (`v2.0.0` + this subagent).
 - `macro_context_agent.py`: Agent for the macroeconomic backdrop (interest rates, inflation, economic growth), which applies to the whole sector rather than one company. Exposes `build_macro_context_subagent(llm, system_prompt)` and `MACRO_CONTEXT_TOOLS` (the four tools below). Its output covers rates, inflation, the economy and financing conditions. Enabled in `v4.0.0` (`v3.0.0` + this subagent); the v4 supervisor prompt uses it mainly to adjust confidence, not the decision.
+- `sec_filings_agent.py`: Skeleton agent for 10-K/10-Q filings (liquidity, financing, pipeline, changes since the previous filing). Exposes `build_sec_filings_subagent(llm, system_prompt)` and an empty `SEC_FILINGS_TOOLS`; filing retrieval (RAG) will supply the tools. No registered version enables it yet.
 
 ### **src/agent_tools/**
 Provides specialized functions (tools) that agents can invoke. The tools further filter and extract data from src/data_providers. Each tool file corresponds to a decision pipeline:
@@ -208,6 +210,7 @@ LLM prompt templates:
 - **market_sentiment_agent_prompt.py**: Specialized prompt for the market sentiment agent
 - **biosignalfoundry_v4_prompt.py**: Supervisor prompt for `v4.0.0`, a copy of the v3 prompt that also delegates to the macro context agent
 - **macro_context_agent_prompt.py**: Specialized prompt for the macro context agent
+- **biosignalfoundry_v5_prompt.py** / **sec_filings_agent_prompt.py**: Drafts for the filings subagent; not used by any registered version, so not yet pinned
 
 ### **src/evaluation/**
 Signal evaluation framework for validating paper trading signals against price data. Evaluates how well `BUY / SELL / HOLD / AVOID` signals predicted actual forward returns:

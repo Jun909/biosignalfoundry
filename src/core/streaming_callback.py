@@ -20,6 +20,7 @@ TOOL_LABELS: dict[str, str] = {
     "get_economic_backdrop": "Fetching economic backdrop",
     "get_financing_conditions": "Fetching financing conditions",
     "macro_context_agent": "Running macro context analysis",
+    "sec_filings_agent": "Reading SEC filings",
 }
 
 

@@ -23,6 +23,7 @@ from src.prompts.biosignalfoundry_prompt import biosignalfoundry_prompt
 from src.prompts.biosignalfoundry_v2_prompt import biosignalfoundry_v2_prompt
 from src.prompts.biosignalfoundry_v3_prompt import biosignalfoundry_v3_prompt
 from src.prompts.biosignalfoundry_v4_prompt import biosignalfoundry_v4_prompt
+from src.prompts.biosignalfoundry_v5_prompt import biosignalfoundry_v5_prompt
 from src.prompts.clinical_pipeline_agent_prompt import \
     clinical_pipeline_agent_prompt
 from src.prompts.financial_health_agent_prompt import \
@@ -30,6 +31,7 @@ from src.prompts.financial_health_agent_prompt import \
 from src.prompts.macro_context_agent_prompt import macro_context_agent_prompt
 from src.prompts.market_sentiment_agent_prompt import \
     market_sentiment_agent_prompt
+from src.prompts.sec_filings_agent_prompt import sec_filings_agent_prompt
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -43,6 +45,8 @@ PROMPTS: dict[str, str] = {
     "market_sentiment_agent": market_sentiment_agent_prompt,
     "biosignalfoundry_v4": biosignalfoundry_v4_prompt,
     "macro_context_agent": macro_context_agent_prompt,
+    "biosignalfoundry_v5": biosignalfoundry_v5_prompt,
+    "sec_filings_agent": sec_filings_agent_prompt,
 }
 
 
